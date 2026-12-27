@@ -54,7 +54,7 @@ pub(crate) fn run_foreground(
         Route {
             kind: "coordinator".into(),
             harness: HarnessId::parse(&agent),
-            tmux: std::env::var("TMUX_PANE").ok(),
+            tmux: boop::tmux::mux().caller_pane(),
             cwd: Some(cwd.display().to_string()),
             model,
             mode: Some("acpx".into()),

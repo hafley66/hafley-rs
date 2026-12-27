@@ -748,7 +748,7 @@ fn fan_out_to_children(
             &store,
             routes,
             &message,
-            &boop::mail::TmuxPaster,
+            &boop::mail::MuxPaster,
             &budget,
         )?;
         let owned_inbox = matches!(

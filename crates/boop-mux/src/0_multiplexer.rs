@@ -1,9 +1,19 @@
-use super::{LiveSessions, Pane, PaneHit, Session, TerminalSnapshot};
+use super::{LiveSessions, Pane, PaneHit, Session, StatusGeometry, TerminalSnapshot};
 use anyhow::Result;
 
 /// The tmux multiplexer operations boop drives. Object-safe: every method takes
 /// `&self` and returns a concrete or `anyhow` type.
 pub trait Multiplexer {
+    /// The pane this process was started in, from whatever the multiplexer
+    /// puts in a child's environment. `None` when it runs in none.
+    fn caller_pane(&self) -> Option<String> {
+        None
+    }
+    /// Rows and edge of the status line drawn over `target`. `None` when the
+    /// target is unknown or the multiplexer draws no status line.
+    fn status_geometry(&self, _socket: Option<&str>, _target: &str) -> Option<StatusGeometry> {
+        None
+    }
     /// The pane selected by the calling tmux client. Codex tool subprocesses
     /// retain `TMUX` but omit `TMUX_PANE`, so this is their identity rung.
     fn current_pane(&self, socket: Option<&str>) -> Option<String>;

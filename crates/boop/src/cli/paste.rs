@@ -21,7 +21,7 @@ use anyhow::{bail, Context, Result};
 
 use boop::harness::HarnessId;
 use boop::registry::Registry;
-use boop::tmux::{Multiplexer, Tmux};
+use boop::tmux::mux;
 use boop::{bus, live};
 
 use crate::cli::mail_dir;
@@ -138,7 +138,7 @@ pub(crate) fn run_paste(
     match plan(path, keys, as_path) {
         PastePlan::Image { class, keys } => {
             write_pasteboard(path, class)?;
-            Tmux.send_key_named(None, &pane, keys)?;
+            mux().send_key_named(None, &pane, keys)?;
             println!(
                 "pasted {} as {class} into {pane}: pasteboard + {keys}",
                 path.display()
@@ -146,7 +146,7 @@ pub(crate) fn run_paste(
         }
         PastePlan::PathText(text) => {
             let typed = format!("{text} ");
-            Tmux.send_keys_literal(None, &pane, &typed)?;
+            mux().send_keys_literal(None, &pane, &typed)?;
             println!("typed {text} into {pane} (no Enter)");
         }
     }

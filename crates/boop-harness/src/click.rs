@@ -7,7 +7,7 @@ pub mod _1_ladder;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use boop_mux::{Multiplexer, PaneHit, Tmux};
+use boop_mux::PaneHit;
 use boop_store::{SessionTouched, Store};
 use serde::Deserialize;
 
@@ -72,7 +72,7 @@ pub fn resolve_click(
     let started = Instant::now();
     let socket = cell.and_then(|cell| cell.socket.as_deref());
     let pane = cell
-        .and_then(|cell| Tmux.pane_at(socket, &cell.session, cell.col, cell.row))
+        .and_then(|cell| boop_store::tmux::mux().pane_at(socket, &cell.session, cell.col, cell.row))
         .unwrap_or_else(|| PaneHit {
             pane: String::new(),
             pane_current_path: PathBuf::from(cwd),

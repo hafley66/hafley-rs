@@ -455,7 +455,7 @@ pub(crate) fn run_lane_supervisor(
             boop::channel::now_ms(),
             "live",
             Some(i64::from(std::process::id())),
-            std::env::var("TMUX_PANE").ok().as_deref(),
+            tmux::mux().caller_pane().as_deref(),
         );
     }
     let cwd = std::env::current_dir().context("read the current directory")?;
@@ -509,7 +509,7 @@ pub(crate) fn run_lane_supervisor(
                     boop::channel::now_ms(),
                     "dead",
                     None,
-                    std::env::var("TMUX_PANE").ok().as_deref(),
+                    tmux::mux().caller_pane().as_deref(),
                 );
             }
             return Err(error);
@@ -526,7 +526,7 @@ pub(crate) fn run_lane_supervisor(
             boop::channel::now_ms(),
             "dead",
             None,
-            std::env::var("TMUX_PANE").ok().as_deref(),
+            tmux::mux().caller_pane().as_deref(),
         );
     }
     let code = outcome?;

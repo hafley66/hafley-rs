@@ -1,6 +1,4 @@
 //! Live tmux status geometry, independent of status text and colour.
-use crate::{exact_pane_target, tmux_command, Tmux};
-
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StatusGeometry {
@@ -19,23 +17,10 @@ pub fn parse_status_geometry(text: &str) -> Option<StatusGeometry> {
     Some(StatusGeometry { position: position.to_owned(), rows })
 }
 
-impl Tmux {
-    pub fn status_geometry(&self, socket: Option<&str>, target: &str) -> Option<StatusGeometry> {
-        let target = exact_pane_target(target);
-        let output = tmux_command(socket)
-            .args(["display-message", "-p", "-t", &target, "#{session_name}\t#{status}\t#{status-position}"])
-            .output().ok()?;
-        if !output.status.success() { return None; }
-        let text = String::from_utf8_lossy(&output.stdout);
-        let (session, status) = text.split_once('\t')?;
-        if session.is_empty() { return None; }
-        parse_status_geometry(status)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{tmux_command, Multiplexer, Tmux};
     #[test]
     fn status_can_move_change_height_or_disappear() {
         for (raw, expected) in [("on\ttop", Some(("top", 1))), ("2\tbottom", Some(("bottom", 2))),

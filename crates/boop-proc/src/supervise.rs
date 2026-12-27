@@ -772,9 +772,7 @@ impl ParentWatch {
         ParentWatch {
             policy: parent_policy(dir, lane),
             parent: registered_parent(dir, lane),
-            own_pane: std::env::var("TMUX_PANE")
-                .ok()
-                .filter(|pane| !pane.is_empty()),
+            own_pane: boop_store::tmux::mux().caller_pane(),
         }
     }
 

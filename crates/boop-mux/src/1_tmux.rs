@@ -6,6 +6,35 @@ use tracing::warn;
 pub struct Tmux;
 
 impl Multiplexer for Tmux {
+    fn caller_pane(&self) -> Option<String> {
+        std::env::var("TMUX_PANE")
+            .ok()
+            .filter(|pane| !pane.is_empty())
+    }
+
+    fn status_geometry(&self, socket: Option<&str>, target: &str) -> Option<StatusGeometry> {
+        let target = exact_pane_target(target);
+        let output = tmux_command(socket)
+            .args([
+                "display-message",
+                "-p",
+                "-t",
+                &target,
+                "#{session_name}\t#{status}\t#{status-position}",
+            ])
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        let (session, status) = text.split_once('\t')?;
+        if session.is_empty() {
+            return None;
+        }
+        parse_status_geometry(status)
+    }
+
     fn current_pane(&self, socket: Option<&str>) -> Option<String> {
         let mut builder = Command::new("tmux");
         if let Some(socket) = socket {

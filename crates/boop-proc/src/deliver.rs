@@ -221,7 +221,7 @@ impl Landing {
     }
 }
 
-/// Rung 4's seam. The tmux implementation pastes into a live pane; a caller
+/// Rung 4's seam. The multiplexer implementation pastes into a live pane; a caller
 /// that must not touch a real terminal passes its own.
 pub trait PanePaster {
     /// Paste one notice into `pane`. `Some(pane)` means the pane took it.
@@ -242,12 +242,12 @@ pub trait PanePaster {
     }
 }
 
-/// The paster every send path uses: one `tmux send-keys -l` into a live pane,
-/// with no Enter. A human reads the line and a TUI prompt holds it, so nothing
+/// The paster every send path uses: literal text into a live pane through the
+/// shared multiplexer, with no Enter. A human reads the line and a TUI prompt holds it, so nothing
 /// is submitted on the recipient's behalf.
-pub struct TmuxPaster;
+pub struct MuxPaster;
 
-impl PanePaster for TmuxPaster {
+impl PanePaster for MuxPaster {
     fn paste(&self, pane: &str, notice: &str) -> Option<String> {
         boop_store::tmux::mux()
             .send_keys_literal(None, pane, notice)
@@ -443,7 +443,7 @@ pub fn deliver_hail(
     routes: &BTreeMap<String, Route>,
     message: &Message,
 ) -> Result<Landing> {
-    deliver_hail_with(registry, store, routes, message, &TmuxPaster)
+    deliver_hail_with(registry, store, routes, message, &MuxPaster)
 }
 
 /// `deliver_hail` with rung 4's seam supplied. Every other rung is the same.
@@ -1146,7 +1146,7 @@ pub fn drain_route_held_mail_budgeted(
     let mut pushed = 0usize;
     for (index, message) in pushable.iter().enumerate() {
         let Ok(landing) =
-            deliver_hail_budgeted(registry, store, &routes, message, &TmuxPaster, budget)
+            deliver_hail_budgeted(registry, store, &routes, message, &MuxPaster, budget)
         else {
             continue;
         };

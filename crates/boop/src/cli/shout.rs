@@ -357,7 +357,7 @@ pub(crate) fn run_broadcast(
             &store,
             &routes,
             &message,
-            &boop::mail::TmuxPaster,
+            &boop::mail::MuxPaster,
             &budget,
         )
         .with_context(|| format!("broadcast to {name}"))?;

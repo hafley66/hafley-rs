@@ -377,10 +377,7 @@ fn apply_native_event(
 /// Ask the selected harness adapter to prepare its native process, register
 /// this pane as its coordinator, then run the ordinary interactive TUI.
 pub(crate) fn native_route_name(harness: &str) -> String {
-    match std::env::var("TMUX_PANE")
-        .ok()
-        .filter(|pane| !pane.is_empty())
-    {
+    match boop::tmux::mux().caller_pane() {
         Some(pane) => format!("{harness}-{}", pane.trim_start_matches('%')),
         None => format!("{harness}-process-{}", std::process::id()),
     }
@@ -414,9 +411,7 @@ pub(crate) fn run_native_tui(
         // the wrapper ignores its copy and stops the backend once the TUI exits.
         signal_hook::consts::SIGINT,
     ])?;
-    let pane = std::env::var("TMUX_PANE")
-        .ok()
-        .filter(|pane| !pane.is_empty());
+    let pane = boop::tmux::mux().caller_pane();
     anyhow::ensure!(
         initial_prompt.is_none() || pane.is_some(),
         "--initial-prompt requires a tmux pane"

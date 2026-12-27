@@ -103,7 +103,7 @@ pub fn resolve_as(as_name: Option<&str>) -> Identity {
             lane: Some(name.to_owned()),
             parent: env("BOOP_PARENT"),
             harness: env("BOOP_HARNESS"),
-            pane: env("TMUX_PANE"),
+            pane: boop_store::tmux::mux().caller_pane(),
             rung: Some(Rung::As),
         };
     }
@@ -137,7 +137,7 @@ pub fn from_env() -> Option<Identity> {
         lane: lane.or(session),
         parent: env("BOOP_PARENT"),
         harness: env("BOOP_HARNESS"),
-        pane: env("TMUX_PANE"),
+        pane: boop_store::tmux::mux().caller_pane(),
         rung: Some(Rung::Env),
     })
 }
