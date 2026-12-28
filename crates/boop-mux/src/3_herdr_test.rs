@@ -13,6 +13,10 @@ fn only_a_herdr_spelling_parses_and_it_prints_back() {
         ("herdr:w1:p2", id(None, "w1:p2")),
         ("herdr:wA", id(None, "wA")),
         ("herdr@work-2:w10:t3", id(Some("work-2"), "w10:t3")),
+        ("herdr:=feature-x.1", id(None, "=feature-x.1")),
+        ("herdr@work:=lane", id(Some("work"), "=lane")),
+        ("herdr:=", None),
+        ("herdr:=a:b", None),
         // tmux targets, including a tmux session that is itself called herdr.
         ("%12", None),
         ("w1:p2", None),
@@ -86,4 +90,16 @@ fn a_snapshot_joins_labels_and_reads_either_session_reference() {
             "herdr@lab:w1:p2 | repo | build |  | / | idle | c0ff_ee",
         ]
     );
+}
+
+#[test]
+fn a_chosen_host_decides_how_a_new_pane_is_addressed() {
+    let on = |host: &str, name: &str| target_on(host, name).map_err(|error| error.to_string());
+    assert_eq!(on("tmux", "lane"), Ok("lane".into()));
+    assert_eq!(on("herdr", "lane"), Ok("herdr:=lane".into()));
+    assert_eq!(on("herdr@work", "lane"), Ok("herdr@work:=lane".into()));
+    // Already addressed: a revive or an explicit target keeps what it has.
+    assert_eq!(on("herdr", "herdr:=lane"), Ok("herdr:=lane".into()));
+    let refused = "no multiplexer `zellij`; use tmux, herdr or herdr@<session>";
+    assert_eq!(on("zellij", "lane"), Err(refused.into()));
 }

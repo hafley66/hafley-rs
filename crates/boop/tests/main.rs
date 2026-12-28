@@ -62,6 +62,8 @@ mod selection_backend;
 mod session_mood;
 #[path = "shout_interrupt.rs"]
 mod shout_interrupt;
+#[path = "lane_in_herdr.rs"]
+mod lane_in_herdr;
 #[path = "sync_convoy.rs"]
 mod sync_convoy;
 #[path = "sync_discovery.rs"]

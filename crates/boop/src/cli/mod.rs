@@ -128,6 +128,12 @@ PR PUSH: a lane can finish by opening a PR; any PR a lane or a coordinator
   overrides it. The supervisor's `gh pr create` and transcript ingest both
   notify; one `agent_pr_notice` row per url keeps them to one notice.
 
+WHERE LANES OPEN: tmux, unless config `lane-mux` or `--mux` says `herdr` (or
+  `herdr@<session>`). A herdr lane is a tab in herdr's `boop lanes` workspace;
+  create starts the herdr server if none is running. Every job verb works on
+  either, and lanes already open stay where they are.
+    boop job create --branch feature/<name> --brief <abs-path> --mux herdr
+
 RETIRE + REVIVE: a lane whose result row is written and then sees no mail for
   BOOP_IDLE_SHUTDOWN_SECS (default 60; 0 disables) closes its harness and
   exits with the rc it already mailed; residency reads `retired` and the

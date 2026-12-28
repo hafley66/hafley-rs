@@ -1266,12 +1266,14 @@ pub(crate) fn run_lane(registry: &Registry, args: LaneArgs) -> Result<()> {
     if let Some(drift) = repo_drift_line(&repo, repo_source, &here) {
         println!("{drift}");
     }
-    let identity = lane::derive(
+    let mut identity = lane::derive(
         &repo,
         args.branch.as_deref(),
         args.lane.as_deref(),
         args.tmux.as_deref(),
     )?;
+    let mux = args.mux.as_deref().or(config.lane_mux.as_deref());
+    identity.tmux = tmux::target_on(mux.unwrap_or("tmux"), &identity.tmux)?;
     // The binary's own sha rides the first line of every spawn: a lane that
     // dies is otherwise impossible to tie to the boop that spawned it.
     info!(
@@ -1379,13 +1381,16 @@ pub(crate) fn run_lane(registry: &Registry, args: LaneArgs) -> Result<()> {
     let result_recipient =
         completion_recipient(parent.parent.as_deref(), args.wait, &identity.lane);
     // Close the session too: under `remain-on-exit on` a dead pane's session
-    // outlives the supervisor.
+    // outlives the supervisor. A herdr pane closes with its command.
     let on_exit = result_recipient.as_ref().map(|_| {
-        format!(
-            "{}; tmux kill-session -t {} 2>/dev/null || true",
-            lane::pane_epilogue(&identity.lane, &hail_mail_dir),
-            shell_quote(&identity.tmux),
-        )
+        let epilogue = lane::pane_epilogue(&identity.lane, &hail_mail_dir);
+        match tmux::HerdrTarget::parse(&identity.tmux) {
+            Some(_) => epilogue,
+            None => format!(
+                "{epilogue}; tmux kill-session -t {} 2>/dev/null || true",
+                shell_quote(&identity.tmux),
+            ),
+        }
     });
     // boop owns each lane's cargo target dir: appended unless the caller named
     // one with `--env CARGO_TARGET_DIR=...`.
@@ -2028,6 +2033,7 @@ pub(crate) fn run_fork(
             post_pr: false,
             no_post_pr: false,
             pr_base: None,
+            mux: None,
             parent,
             on_parent_death: Default::default(),
             harness: None,
@@ -2433,6 +2439,7 @@ fn run_beep_lane_with_tui(registry: &Registry, interactive: bool, cmd: LaneCmd) 
             post_pr,
             no_post_pr,
             pr_base,
+            mux,
         } => {
             // Recorded before the spawn: the route the dispatch writes replaces
             // whatever is under this lane's key.
@@ -2482,6 +2489,7 @@ fn run_beep_lane_with_tui(registry: &Registry, interactive: bool, cmd: LaneCmd) 
                     post_pr,
                     no_post_pr,
                     pr_base,
+                    mux,
                     ..boop::harness::SpawnSpec::default()
                 },
             )
@@ -3139,9 +3147,11 @@ fn lane_state_hop(
             socket,
         );
     }
+    // `live` is tmux's answer; a herdr pane does not wait on tmux being up.
+    let on_herdr = |target: &str| tmux::HerdrTarget::parse(target).is_some();
     let tmux_alive = match live {
-        None => return "?",
-        Some(_) => route.tmux.as_deref().is_some_and(|target| {
+        None if !route.tmux.as_deref().is_some_and(on_herdr) => return "?",
+        _ => route.tmux.as_deref().is_some_and(|target| {
             // A hit in the batch proves the pane answered the one server-wide
             // listing. A miss with a `Some` batch is a pane the per-target
             // probe would also miss: the probe runs against the same server

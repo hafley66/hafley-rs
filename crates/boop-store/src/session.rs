@@ -200,6 +200,8 @@ pub struct SpawnSpec {
     pub kind: RouteKind,
     pub harness: Option<HarnessId>,
     pub tmux: Option<String>,
+    /// The multiplexer the pane opens in, overriding the config's `lane-mux`.
+    pub mux: Option<String>,
     pub cwd: Option<String>,
     pub model: Option<String>,
     pub mode: Option<String>,
@@ -288,6 +290,7 @@ impl Default for SpawnSpec {
             kind: RouteKind::Lane,
             harness: None,
             tmux: None,
+            mux: None,
             cwd: None,
             model: None,
             mode: None,

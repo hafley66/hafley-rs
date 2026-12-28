@@ -1,6 +1,5 @@
 //! Every backend behind one `Multiplexer`. The target's own spelling picks the
-//! backend; a listing asks all of them. Creating by name stays with tmux, the
-//! one backend that lets the caller choose the name.
+//! backend; a listing asks all of them.
 
 use std::collections::BTreeMap;
 use std::process::{ExitStatus, Output};

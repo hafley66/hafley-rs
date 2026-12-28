@@ -555,6 +555,10 @@ fn carcass_in_listing(repo: &Path, listing: &str, lane: &str) -> Option<LaneCarc
 /// True when the session exists AND a pane of it still runs a process. A
 /// session whose panes are all dead answers `has-session` yes and is not alive.
 pub fn pane_process_alive(session: &str) -> Result<bool> {
+    // A herdr pane does not outlive its process, so its presence is the answer.
+    if boop_store::tmux::HerdrTarget::parse(session).is_some() {
+        return boop_store::tmux::mux().has_session(None, session);
+    }
     let output = boop_store::tmux::mux().list_panes_formatted(
         None,
         Some(&format!("={session}")),

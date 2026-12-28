@@ -164,4 +164,32 @@ fn a_herdr_pane_is_driven_through_the_shared_seam() {
     until("the first pane to close", || {
         (!mux.target_alive(None, &first)).then_some(())
     });
+
+    // A pane created under a chosen name answers to it, whatever a person calls it.
+    let lane = "herdr:=feature-x";
+    assert!(!mux.has_session(None, lane).unwrap());
+    mux.new_detached_session(None, lane, "/", "echo lane up; read -r line").unwrap();
+    until("lane up", || mux.capture_pane(None, lane, None).ok().filter(|screen| screen.contains("lane up")));
+    let id = mux.pane_id(None, lane).unwrap();
+    Herdr.rename(&id, "renamed by a person").unwrap();
+    assert_eq!(mux.pane_id(None, lane).as_deref(), Some(id.as_str()));
+    assert_eq!(mux.pane_pid(None, lane), mux.pane_pid(None, &id));
+    let pids = Herdr.pane_pids(None).unwrap();
+    assert!(pids.contains_key(lane) && pids.get(lane) == pids.get(&id), "{pids:?}");
+    assert!(Herdr.live_sessions(None).unwrap().has(lane));
+    let taken = mux.new_detached_session(None, lane, "/", "true").unwrap_err().to_string();
+    assert_eq!(taken, "duplicate session: herdr:=feature-x");
+    // A second one shares the workspace; killing the first leaves it alone.
+    mux.new_detached_session(None, "herdr:=feature-y", "/", "read -r line").unwrap();
+    let homes: Vec<_> = herdr_panes().into_iter().map(|pane| (pane.name, pane.workspace_label)).collect();
+    assert_eq!(homes, [("feature-x".into(), "boop lanes".into()), ("feature-y".into(), "boop lanes".into())] as [(String, String); 2]);
+    mux.kill_session(None, lane).unwrap();
+    until("the lane to close", || (!mux.target_alive(None, lane)).then_some(()));
+    assert!(mux.target_alive(None, "herdr:=feature-y"));
+
+    // No server: the panes are gone, not unknown, and the next create starts one.
+    Command::new("herdr").args(["server", "stop"]).output().unwrap();
+    until("the server to stop", || mux.has_session(None, "herdr:=feature-y").ok().filter(|live| !live));
+    mux.new_detached_session(None, "herdr:=feature-z", "/", "read -r line").unwrap();
+    assert!(mux.target_alive(None, "herdr:=feature-z"));
 }

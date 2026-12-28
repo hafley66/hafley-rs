@@ -28,7 +28,7 @@ mod control;
 pub use control::{parse_event, ControlClient, ControlEvent, Notification};
 #[path = "3_herdr.rs"]
 mod herdr;
-pub use herdr::{herdr_panes, Herdr, HerdrPane, HerdrTarget};
+pub use herdr::{herdr_panes, target_on, Herdr, HerdrPane, HerdrTarget};
 #[path = "4_backends.rs"]
 mod backends;
 pub use backends::Backends;

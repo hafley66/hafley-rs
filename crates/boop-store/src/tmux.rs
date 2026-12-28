@@ -2,9 +2,9 @@
 //! the `boop-mux` crate. This module is a thin re-export plus the one shared
 //! `&dyn Multiplexer` instance the CLI binds to.
 pub use boop_mux::{
-    herdr_panes, kill_test_server, parse_event, rows_from_capture, ControlClient, ControlEvent,
-    Herdr, HerdrPane, HerdrTarget, History, LiveSessions, Multiplexer, Notification, Screen,
-    TerminalRow, TerminalSize, TerminalSnapshot, TerminalTarget, Tmux, Viewport,
+    herdr_panes, kill_test_server, parse_event, rows_from_capture, target_on, ControlClient,
+    ControlEvent, Herdr, HerdrPane, HerdrTarget, History, LiveSessions, Multiplexer, Notification,
+    Screen, TerminalRow, TerminalSize, TerminalSnapshot, TerminalTarget, Tmux, Viewport,
 };
 
 /// The one shared multiplexer instance. Stateless (the socket is a per-call

@@ -6,6 +6,10 @@
 //! outside this file spells them `herdr:w1:p2`, or `herdr@name:w1:p2` for a
 //! named herdr session. Pane ids repeat across herdr sessions; the name is what
 //! keeps text meant for one server out of the other's pane.
+//!
+//! herdr picks pane ids, but a lane has to know its address before it spawns.
+//! `herdr:=lane` is the pane boop created under that name, kept in a metadata
+//! token: renaming the pane, its tab or its workspace leaves the address alone.
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
@@ -24,9 +28,16 @@ use crate::{
 const TIMEOUT: Duration = Duration::from_secs(3);
 /// herdr answers at most this many rows per read.
 const READ_CAP: u32 = 1000;
+/// The metadata token holding the name boop gave a pane, and the longest value
+/// herdr keeps whole.
+const NAME_TOKEN: &str = "boop_name";
+const NAME_CAP: usize = 80;
+/// The workspace named panes are created in.
+const WORKSPACE: &str = "boop lanes";
 
 /// A herdr pane, tab or workspace, and the herdr session whose server owns it.
-/// `session: None` is herdr's default session.
+/// `session: None` is herdr's default session. An `id` of `=name` is the pane
+/// boop created under that name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HerdrTarget {
     pub session: Option<String>,
@@ -44,6 +55,13 @@ impl HerdrTarget {
             }
             None => (None, rest.strip_prefix(':')?),
         };
+        if let Some(name) = id.strip_prefix('=') {
+            let plain = |c: char| !c.is_whitespace() && !c.is_control() && c != ':';
+            return (!name.is_empty() && name.chars().all(plain)).then(|| HerdrTarget {
+                session,
+                id: id.to_owned(),
+            });
+        }
         let mut parts = id.split(':');
         let word = |part: &str| part.len() > 1 && part.chars().all(|c| c.is_ascii_alphanumeric());
         let workspace = parts.next()?;
@@ -58,10 +76,16 @@ impl HerdrTarget {
         })
     }
 
+    fn name(&self) -> Option<&str> {
+        self.id.strip_prefix('=')
+    }
+
     fn is_pane(&self) -> bool {
-        self.id
-            .split_once(':')
-            .is_some_and(|(_, inner)| inner.starts_with('p'))
+        self.name().is_some()
+            || self
+                .id
+                .split_once(':')
+                .is_some_and(|(_, inner)| inner.starts_with('p'))
     }
 }
 
@@ -125,6 +149,49 @@ fn sessions_on_disk() -> Vec<Option<String>> {
         .collect()
 }
 
+/// Where a pane created as `name` lives: `host` is `tmux`, `herdr`, or
+/// `herdr@session` for a named herdr session.
+pub fn target_on(host: &str, name: &str) -> Result<String> {
+    if host == "tmux" || HerdrTarget::parse(name).is_some() {
+        return Ok(name.to_owned());
+    }
+    let target = format!("{host}:={name}");
+    HerdrTarget::parse(&target)
+        .map(|_| target)
+        .with_context(|| format!("no multiplexer `{host}`; use tmux, herdr or herdr@<session>"))
+}
+
+/// Start the server when none answers. It outlives this process.
+fn ensure_server(session: Option<&str>) -> Result<()> {
+    if call(session, "ping", json!({})).is_ok() {
+        return Ok(());
+    }
+    use std::os::unix::process::CommandExt;
+    let mut command = Command::new("herdr");
+    if let Some(session) = session {
+        command.args(["--session", session]);
+    }
+    command
+        .arg("server")
+        .env_remove("HERDR_SOCKET_PATH")
+        .env_remove("HERDR_SESSION")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .process_group(0);
+    let mut child = command.spawn().context("start the herdr server")?;
+    std::thread::spawn(move || child.wait());
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while let Err(error) = call(session, "ping", json!({})) {
+        anyhow::ensure!(
+            std::time::Instant::now() < deadline,
+            "herdr server did not start: {error}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Ok(())
+}
+
 fn call(session: Option<&str>, method: &str, params: Value) -> Result<Value> {
     let path = socket_path(session).context("no HOME to find the herdr socket under")?;
     let mut stream = UnixStream::connect(&path)
@@ -161,6 +228,8 @@ pub struct HerdrPane {
     pub terminal_id: String,
     pub workspace_label: String,
     pub tab_label: String,
+    /// The name boop created the pane under, empty for every other pane.
+    pub name: String,
     /// The name a person gave the pane, empty when nobody has.
     pub label: String,
     /// The title the program in the pane last announced.
@@ -175,16 +244,51 @@ pub struct HerdrPane {
     pub focused: bool,
 }
 
+impl HerdrPane {
+    /// The address a listing calls this pane's session: its boop name, else its id.
+    pub fn session_name(&self) -> String {
+        let mut target = self.target.clone();
+        if !self.name.is_empty() {
+            target.id = format!("={}", self.name);
+        }
+        target.to_string()
+    }
+
+    fn answers_to(&self, target: &HerdrTarget) -> bool {
+        self.target.session == target.session
+            && match target.name() {
+                Some(name) => self.name == name,
+                None => {
+                    self.target.id == target.id
+                        || self.target.id.split(':').next() == Some(target.id.as_str())
+                }
+            }
+    }
+}
+
 /// Every pane of every running herdr server.
 pub fn herdr_panes() -> Vec<HerdrPane> {
     sessions_on_disk()
         .into_iter()
-        .filter_map(|session| {
-            let answer = call(session.as_deref(), "session.snapshot", json!({})).ok()?;
-            Some(parse_snapshot(&answer["snapshot"], session))
-        })
+        .filter_map(|session| panes_of(session).ok())
         .flatten()
         .collect()
+}
+
+/// The panes of one herdr session. A server that is not running has none; one
+/// that does not answer is an error.
+fn panes_of(session: Option<String>) -> Result<Vec<HerdrPane>> {
+    let path = socket_path(session.as_deref()).context("no HOME to find the herdr socket under")?;
+    if UnixStream::connect(&path).is_err_and(|error| {
+        matches!(
+            error.kind(),
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+        )
+    }) {
+        return Ok(Vec::new());
+    }
+    let answer = call(session.as_deref(), "session.snapshot", json!({}))?;
+    Ok(parse_snapshot(&answer["snapshot"], session))
 }
 
 fn parse_snapshot(snapshot: &Value, session: Option<String>) -> Vec<HerdrPane> {
@@ -207,6 +311,7 @@ fn parse_snapshot(snapshot: &Value, session: Option<String>) -> Vec<HerdrPane> {
             terminal_id: text(&pane["terminal_id"]),
             workspace_label: label("workspaces", "workspace_id", &pane["workspace_id"]),
             tab_label: label("tabs", "tab_id", &pane["tab_id"]),
+            name: text(&pane["tokens"][NAME_TOKEN]),
             label: text(&pane["label"]),
             title: text(&pane["terminal_title_stripped"]),
             cwd: text(pane.get("foreground_cwd").unwrap_or(&pane["cwd"])),
@@ -297,6 +402,28 @@ fn tty_size(tty: &str) -> Option<TerminalSize> {
     })
 }
 
+/// Run `command` as the root process of the tab at `place`; the pane's id.
+fn apply_command(
+    session: Option<&str>,
+    place: Value,
+    label: &str,
+    cwd: &str,
+    command: &str,
+) -> Result<String> {
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned());
+    let mut params = json!({
+        "tab_label": label,
+        "root": { "type": "pane", "cwd": cwd, "command": [shell, "-c", command] },
+    });
+    for (key, value) in place.as_object().into_iter().flatten() {
+        params[key] = value.clone();
+    }
+    let answer = call(session, "layout.apply", params)?;
+    let id = text(&answer["layout"]["focused_pane_id"]);
+    anyhow::ensure!(!id.is_empty(), "herdr layout.apply named no pane");
+    Ok(id)
+}
+
 /// tmux key names as herdr spells them: `C-u` is `ctrl+u`, `BSpace` is `backspace`.
 fn herdr_key(key: &str) -> String {
     let mut rest = key;
@@ -345,7 +472,20 @@ impl Herdr {
         call(target.session.as_deref(), "pane.rename", params).map(drop)
     }
 
+    /// The target as herdr spells it; a boop name becomes its pane's id.
     fn target(&self, target: &str) -> Result<HerdrTarget> {
+        let parsed = self.spelled(target)?;
+        if parsed.name().is_none() {
+            return Ok(parsed);
+        }
+        panes_of(parsed.session.clone())?
+            .into_iter()
+            .find(|pane| pane.answers_to(&parsed))
+            .map(|pane| pane.target)
+            .with_context(|| format!("no herdr pane named {target}"))
+    }
+
+    fn spelled(&self, target: &str) -> Result<HerdrTarget> {
         HerdrTarget::parse(target).with_context(|| format!("{target} is not a herdr target"))
     }
 
@@ -402,7 +542,8 @@ impl Multiplexer for Herdr {
         Some(
             self.list_panes(socket)?
                 .into_iter()
-                .filter_map(|pane| Some((pane.id, pane.pid?)))
+                .filter_map(|pane| Some([(pane.id, pane.pid?), (pane.session, pane.pid?)]))
+                .flatten()
                 .collect(),
         )
     }
@@ -410,7 +551,7 @@ impl Multiplexer for Herdr {
     fn live_sessions(&self, _socket: Option<&str>) -> Option<LiveSessions> {
         let names = herdr_panes()
             .iter()
-            .map(|pane| pane.target.to_string())
+            .flat_map(|pane| [pane.target.to_string(), pane.session_name()])
             .collect();
         Some(LiveSessions { names })
     }
@@ -431,7 +572,7 @@ impl Multiplexer for Herdr {
                     let id = pane.target.to_string();
                     let (pid, command) = found.unzip();
                     Pane {
-                        session: id.clone(),
+                        session: pane.session_name(),
                         target: id.clone(),
                         id,
                         tty: pid.and_then(|pid| ttys.remove(&pid)).unwrap_or_default(),
@@ -449,7 +590,7 @@ impl Multiplexer for Herdr {
             self.list_panes(socket)?
                 .into_iter()
                 .map(|pane| Session {
-                    name: pane.id.clone(),
+                    name: pane.session.clone(),
                     windows: 1,
                     attached: false,
                     activity: 0,
@@ -473,12 +614,9 @@ impl Multiplexer for Herdr {
     }
 
     fn has_session(&self, _socket: Option<&str>, session: &str) -> Result<bool> {
-        let target = self.target(session)?;
-        Ok(herdr_panes().iter().any(|pane| {
-            pane.target == target
-                || (pane.target.session == target.session
-                    && pane.target.id.split(':').next() == Some(target.id.as_str()))
-        }))
+        let target = self.spelled(session)?;
+        let panes = panes_of(target.session.clone())?;
+        Ok(panes.iter().any(|pane| pane.answers_to(&target)))
     }
 
     fn kill_session(&self, _socket: Option<&str>, session: &str) -> Result<()> {
@@ -582,14 +720,54 @@ impl Multiplexer for Herdr {
         })
     }
 
+    /// A tab in boop's own workspace, reachable as `name` from here on. The
+    /// herdr server is started if it is not running.
     fn new_detached_session(
         &self,
-        _socket: Option<&str>,
+        socket: Option<&str>,
         name: &str,
-        _cwd: &str,
-        _command: &str,
+        cwd: &str,
+        command: &str,
     ) -> Result<()> {
-        bail!("herdr picks its own pane ids, so it cannot create {name}; open a window instead")
+        let target = self.spelled(name)?;
+        let label = target
+            .name()
+            .with_context(|| format!("herdr picks its own pane ids, so it cannot create {name}"))?;
+        anyhow::ensure!(
+            label.len() <= NAME_CAP,
+            "{label} is over herdr's {NAME_CAP} bytes"
+        );
+        let session = target.session.as_deref();
+        ensure_server(session)?;
+        anyhow::ensure!(
+            !self.has_session(socket, name)?,
+            "duplicate session: {name}"
+        );
+        let snapshot = call(session, "session.snapshot", json!({}))?;
+        let workspace = snapshot["snapshot"]["workspaces"]
+            .as_array()
+            .and_then(|rows| rows.iter().find(|row| row["label"] == WORKSPACE))
+            .map(|row| text(&row["workspace_id"]));
+        // A new workspace comes with a shell; the first lane takes its tab.
+        let place = match workspace {
+            Some(id) => json!({ "workspace_id": id }),
+            None => {
+                let made = call(
+                    session,
+                    "workspace.create",
+                    json!({ "label": WORKSPACE, "cwd": cwd }),
+                )?;
+                json!({ "tab_id": made["tab"]["tab_id"] })
+            }
+        };
+        let id = apply_command(session, place, label, cwd, command)?;
+        call(
+            session,
+            "pane.report_metadata",
+            json!({ "pane_id": id, "source": "boop", "tokens": { NAME_TOKEN: label } }),
+        )
+        .with_context(|| format!("{name} ended before it could be named"))
+        .map(drop)
     }
 
     fn new_bare_session(&self, socket: Option<&str>, name: &str) -> Result<()> {
@@ -608,18 +786,8 @@ impl Multiplexer for Herdr {
     ) -> Result<String> {
         let target = self.target(session)?;
         let workspace = target.id.split(':').next().unwrap_or_default();
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned());
-        let answer = call(
-            target.session.as_deref(),
-            "layout.apply",
-            json!({
-                "workspace_id": workspace,
-                "tab_label": name,
-                "root": { "type": "pane", "cwd": cwd, "command": [shell, "-c", command] },
-            }),
-        )?;
-        let id = text(&answer["layout"]["focused_pane_id"]);
-        anyhow::ensure!(!id.is_empty(), "herdr layout.apply named no pane");
+        let place = json!({ "workspace_id": workspace });
+        let id = apply_command(target.session.as_deref(), place, name, cwd, command)?;
         Ok(HerdrTarget {
             session: target.session,
             id,

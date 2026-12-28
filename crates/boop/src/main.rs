@@ -1325,6 +1325,10 @@ enum LaneCmd {
         /// The branch `gh pr create --base` targets; default `main`.
         #[arg(long = "pr-base", value_name = "BRANCH")]
         pr_base: Option<String>,
+        /// Where the lane's pane opens: `tmux`, `herdr`, or `herdr@<session>`.
+        /// Overrides the config's `lane-mux`; without either, tmux.
+        #[arg(long, value_name = "MUX")]
+        mux: Option<String>,
         /// Defaults to the caller, then to the one registered coordinator.
         #[arg(long)]
         parent: Option<String>,

@@ -21,6 +21,9 @@ pub struct Config {
     pub post_pr: bool,
     /// The `gh pr create --base` branch. `None` reads as `main`.
     pub pr_base: Option<String>,
+    /// Where a new lane's pane opens: `tmux`, `herdr`, or `herdr@<session>`.
+    /// `None` reads as `tmux`. `lane create --mux` overrides it.
+    pub lane_mux: Option<String>,
 }
 
 /// One named preset. `harness`, `model` and `effort` are separate fields: a
@@ -196,6 +199,7 @@ mod tests {
         let config: Config = serde_json::from_str(
             r#"
 {
+  "lane-mux": "herdr",
   "default-model-preset": "flash4",
   "model-presets": {
     "flash4": "openrouter/deepseek/deepseek-v4-flash-0731",
@@ -229,6 +233,7 @@ mod tests {
                 opencode_banned: BTreeMap::from([("gemini".into(), "gemini".into())]),
                 post_pr: false,
                 pr_base: None,
+                lane_mux: Some("herdr".into()),
             }
         );
     }
