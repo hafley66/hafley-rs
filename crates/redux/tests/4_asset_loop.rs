@@ -65,11 +65,15 @@ fn gate_pair() -> (Gate, GateWatch) {
 /// hang is a panic. Ordering comes from the gate handshakes; this loop only
 /// polls a monotone condition and always terminates once workers finish.
 fn settle_all(host: &mut AssetHost) {
-    for _ in 0..1000 {
+    // Time, not a turn count: a worker still has to exit after its handshake, and
+    // a busy machine can spend any number of turns before scheduling it.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline {
         host.tick();
         if host.state().pending.is_empty() && host.unreaped_tasks() == 0 {
             return;
         }
+        std::thread::yield_now();
     }
     panic!("pending window or task set never drained");
 }
