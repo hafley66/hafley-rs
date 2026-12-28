@@ -5279,9 +5279,16 @@ mod tests {
 
     impl LiveTmuxSession {
         fn new(name: &str) -> Self {
-            tmux::mux()
-                .new_bare_session(None, name)
-                .expect("tmux installed and reachable");
+            // A tmux server exits with its last session, so one test's drop can
+            // take the server away while this one is connecting to it.
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while let Err(error) = tmux::mux().new_bare_session(None, name) {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "tmux installed and reachable: {error}"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
             LiveTmuxSession {
                 name: name.to_owned(),
             }
