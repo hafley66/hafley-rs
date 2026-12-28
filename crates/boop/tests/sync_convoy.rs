@@ -103,6 +103,19 @@ impl Fixture {
             .expect("n is an integer")
     }
 
+    /// Read until the whole fixture is in the store. One read syncs for at most
+    /// its startup budget, so a slow machine needs several; each must add rows.
+    fn seed(&self) -> i64 {
+        let wanted = self.sessions as i64 * 2;
+        let mut seen = self.read();
+        while seen < wanted {
+            let next = self.read();
+            assert!(next > seen, "a read synced nothing: stuck at {seen} of {wanted}");
+            seen = next;
+        }
+        seen
+    }
+
     /// How many `start` and `deferred` records the sync trail holds. Read as
     /// plain NDJSON rather than through the library, so this file compiles
     /// against a build that has no sync trail at all and fails on its
@@ -153,7 +166,7 @@ fn write_transcript(home: &Path, index: usize) {
 #[test]
 fn a_caller_that_finds_the_sync_lock_held_reads_without_syncing() {
     let fixture = Fixture::new("held", SESSIONS);
-    let seeded = fixture.read();
+    let seeded = fixture.seed();
     assert_eq!(
         seeded,
         fixture.sessions as i64 * 2,
@@ -195,7 +208,7 @@ fn a_caller_that_finds_the_sync_lock_held_reads_without_syncing() {
 #[test]
 fn concurrent_reads_perform_one_sync_pass_between_them() {
     let fixture = Fixture::new("convoy", CONVOY_SESSIONS);
-    let seeded = fixture.read();
+    let seeded = fixture.seed();
     assert_eq!(seeded, fixture.sessions as i64 * 2);
     // A fresh trail, so the counts below cover only the concurrent burst.
     std::fs::write(fixture.trail(), "").expect("truncate the trail");
