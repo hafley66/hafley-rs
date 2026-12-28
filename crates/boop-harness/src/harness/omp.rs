@@ -104,7 +104,10 @@ impl LiveSessions for OmpLive {
         if pane.is_empty() {
             return Ok(None);
         }
-        let pane_id = format!("%{pane}");
+        let pane_id = match boop_store::tmux::HerdrTarget::parse(pane) {
+            Some(_) => pane.to_owned(),
+            None => format!("%{pane}"),
+        };
         let Some(panes) = boop_store::tmux::mux().list_panes(socket) else {
             return Ok(None);
         };

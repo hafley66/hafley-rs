@@ -94,12 +94,22 @@ pub trait LiveSessions: Send + Sync {
         Ok(None)
     }
 
-    /// The session occupying a tmux pane. `pane` is matched as written and
-    /// with a leading `%` added, so both `3418` and `%3418` resolve.
+    /// The session occupying a pane. A tmux `pane` is matched as written and
+    /// with a leading `%` added, so both `3418` and `%3418` resolve. A herdr
+    /// pane is matched by the conversation herdr's integration reported.
     fn live_session_in_pane(&self, pane: &str) -> Result<Option<LiveSession>> {
         let wanted = pane.trim().trim_start_matches('%');
         if wanted.is_empty() {
             return Ok(None);
+        }
+        if boop_store::tmux::HerdrTarget::parse(wanted).is_some() {
+            let Some(id) = herdr_conversation(wanted) else {
+                return Ok(None);
+            };
+            return Ok(self
+                .live_sessions()?
+                .into_iter()
+                .find(|session| session.session_id == id));
         }
         Ok(self.live_sessions()?.into_iter().find(|session| {
             session
@@ -136,8 +146,21 @@ pub fn pid_alive(pid: u32) -> bool {
     unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
 }
 
-/// The pane id inside a tmux target such as `projects-2:@3418.%3418`.
+/// The conversation herdr says is running in one of its panes.
+fn herdr_conversation(pane: &str) -> Option<String> {
+    boop_store::tmux::herdr_panes()
+        .into_iter()
+        .find(|seen| seen.target.to_string() == pane)
+        .map(|seen| seen.agent_session)
+        .filter(|id| !id.is_empty())
+}
+
+/// The pane id inside a tmux target such as `projects-2:@3418.%3418`. A herdr
+/// pane target is already the id.
 pub fn pane_of_target(target: &str) -> Option<String> {
+    if boop_store::tmux::HerdrTarget::parse(target).is_some() {
+        return Some(target.to_owned());
+    }
     let pane = target.rsplit('.').next()?.trim();
     pane.starts_with('%').then(|| pane.to_string())
 }
@@ -233,7 +256,10 @@ pub fn session_in_pane_on_socket(
     ) {
         return Ok(Some(session));
     }
+    // Codex, opencode and kimi keep no pane in their live registries, so herdr's
+    // own record is the last source for a pane boop did not open.
     route_session_in_pane(pane, socket, mail_dir)
+        .map(|session| session.or_else(|| herdr_conversation(pane)))
         .map(|session| session.map(|session| resolve_registered_session(registry, &session)))
 }
 

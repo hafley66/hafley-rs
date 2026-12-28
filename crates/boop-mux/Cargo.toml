@@ -2,7 +2,7 @@
 name = "boop-mux"
 version = "0.0.9"
 edition.workspace = true
-description = "the tmux multiplexer seam boop drives: one trait, one implementation over tmux_interface"
+description = "the terminal multiplexer seam boop drives: one trait over tmux and herdr"
 license.workspace = true
 
 [dependencies]
@@ -13,6 +13,12 @@ tmux_interface = "0.4"
 # The terminal snapshot is the wire shape a host renders an overlay from, so it
 # derives Serialize/Deserialize; field names are never renamed on the way out.
 serde = { version = "1", features = ["derive"] }
+# herdr's socket protocol: one JSON line each way.
+serde_json = "1"
+# The size of a herdr pane's pty, which herdr's API does not report.
+rustix = { version = "1", features = ["fs", "termios"] }
+# Cell width of a row, to tell a wrapped herdr row from a short one.
+unicode-width = "0.2"
 # boop owns the subscriber; this library only emits operation boundaries.
 tracing.workspace = true
 # ⌘-click index: the gitignore-aware walker ripgrep uses.
@@ -22,4 +28,3 @@ nucleo-matcher = "0.3"
 
 [dev-dependencies]
 tempfile = "3"
-serde_json = "1"

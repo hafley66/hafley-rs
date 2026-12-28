@@ -1,7 +1,10 @@
 # boop-mux
 
-The tmux multiplexer seam `boop` drives: one `Multiplexer` trait, one `Tmux`
-implementation over `tmux_interface` and raw `tmux` spawns.
+The terminal multiplexer seam `boop` drives: one `Multiplexer` trait over tmux
+and herdr. `Backends` picks one by how a target is spelled: `herdr:w1:p2`, or
+`herdr@work:w1:p2` for a named herdr session, goes to herdr; everything else is
+tmux. Listings hold both. New lanes run in tmux; `new_window` on a herdr
+workspace runs a command in a new herdr tab.
 
 ## License
 

@@ -1,11 +1,11 @@
-//! Layer 1: tmux control behind one trait, `Multiplexer`. The long-lived
+//! Layer 1: terminal control behind one trait, `Multiplexer`. The long-lived
 //! control-mode client is built here because no crate on crates.io sells one
 //! (tmux_interface documents CLI-only, no `-C` guard parsing). `tmux_interface`
 //! builds the one-shot command argv it can express; the control client is a raw
 //! spawn because tmux_interface exposes no control-mode session.
 //!
-//! The trait is the seam boop binds to; `Tmux` is the one implementation. The
-//! socket is a per-call argument, not trait state, because call sites mix a
+//! The trait is the seam boop binds to. `Tmux` and `Herdr` implement it, and
+//! `Backends` picks between them by how a target is spelled. The socket is a per-call argument, not trait state, because call sites mix a
 //! `None` (default socket) with per-harness sockets in one process.
 
 use std::io::Write;
@@ -26,6 +26,12 @@ pub use tmux::Tmux;
 #[path = "2_control.rs"]
 mod control;
 pub use control::{parse_event, ControlClient, ControlEvent, Notification};
+#[path = "3_herdr.rs"]
+mod herdr;
+pub use herdr::{herdr_panes, Herdr, HerdrPane, HerdrTarget};
+#[path = "4_backends.rs"]
+mod backends;
+pub use backends::Backends;
 
 mod _0_target;
 pub use _0_target::exact_pane_target;

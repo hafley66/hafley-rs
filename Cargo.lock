@@ -473,11 +473,13 @@ dependencies = [
  "anyhow",
  "ignore",
  "nucleo-matcher",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "tempfile",
  "tmux_interface",
  "tracing",
+ "unicode-width 0.2.2",
 ]
 
 [[package]]
