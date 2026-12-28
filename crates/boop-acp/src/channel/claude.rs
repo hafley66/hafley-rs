@@ -415,7 +415,6 @@ mod tests {
         assert_ne!(new_uuid(), new_uuid());
     }
 
-    use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
@@ -443,10 +442,16 @@ mod tests {
             std::env::temp_dir().join(format!("boop-claude-fake-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(program);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        let mut permissions = std::fs::metadata(&path).unwrap().permissions();
-        permissions.set_mode(0o755);
-        std::fs::set_permissions(&path, permissions).unwrap();
+        // A child writes it. Were this process to hold the write handle, a fork
+        // on another test thread would copy it, and Linux refuses to run a file
+        // that anyone has open for writing (ETXTBSY).
+        let written = std::process::Command::new("/bin/sh")
+            .args(["-c", r#"printf '%s\n' "$1" > "$0" && chmod 755 "$0""#])
+            .arg(&path)
+            .arg(format!("#!/bin/sh\n{body}"))
+            .status()
+            .unwrap();
+        assert!(written.success(), "write {}", path.display());
         path
     }
 
