@@ -409,9 +409,19 @@ mod tests {
         let left = mux()
             .pane_at(Some(&server.socket), &name, 0, 0)
             .expect("left pane");
-        let right = mux()
-            .pane_at(Some(&server.socket), &name, 79, 5)
-            .expect("right pane");
+        // The split answers before the new pane's process has changed directory.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let right = loop {
+            let right = mux()
+                .pane_at(Some(&server.socket), &name, 79, 5)
+                .expect("right pane");
+            if right.pane_current_path.to_str() == Some("/")
+                || std::time::Instant::now() >= deadline
+            {
+                break right;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
         assert_ne!(left.pane, right.pane);
         assert_eq!(
             (right.pane_current_path.to_str(), right.pane_row),
