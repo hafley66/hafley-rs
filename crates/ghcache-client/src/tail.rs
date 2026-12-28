@@ -46,6 +46,7 @@ pub async fn poll(pool: &SqlitePool, last_id: i64) -> Result<Vec<ChangeEvent>> {
 /// Blocks (async-blocks) until `handler` returns `Err` or the task is cancelled.
 ///
 /// ```no_run
+/// # async fn example() {
 /// ghcache_client::Subscriber::new("/path/to/gh.db")
 ///     .interval(std::time::Duration::from_millis(500))
 ///     .subscribe(|events| async move {
@@ -54,6 +55,7 @@ pub async fn poll(pool: &SqlitePool, last_id: i64) -> Result<Vec<ChangeEvent>> {
 ///     })
 ///     .await
 ///     .unwrap();
+/// # }
 /// ```
 pub struct Subscriber {
     db_path:  PathBuf,
@@ -103,6 +105,7 @@ impl Subscriber {
 /// Runs until the connection closes or `handler` returns `Err`.
 ///
 /// ```no_run
+/// # async fn example() {
 /// ghcache_client::EventStream::new(7748)
 ///     .subscribe(|ev| async move {
 ///         println!("{:?}", ev);
@@ -110,6 +113,7 @@ impl Subscriber {
 ///     })
 ///     .await
 ///     .unwrap();
+/// # }
 /// ```
 pub struct EventStream {
     port:    u16,

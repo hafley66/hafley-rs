@@ -282,6 +282,9 @@ fn unborn_intent_to_add_unmerged_and_skip_worktree_are_typed() {
         .arg("-C")
         .arg(&conflict)
         .args(["merge", "other"])
+        // Without a committer git refuses before it merges, which also exits nonzero.
+        .env("GIT_COMMITTER_NAME", "soopy")
+        .env("GIT_COMMITTER_EMAIL", "soopy@example.invalid")
         .output()
         .unwrap();
     assert!(!output.status.success());
